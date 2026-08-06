@@ -7,7 +7,7 @@ from typing import Any, Optional
 
 import numpy as np
 
-from .detect import PinDetectionConfig, detect_pins, binarize
+from .detect import PinDetectionConfig, detect_pins, binarize, digitac_binary_config
 from .force import Method, distribute_total_fz, estimate_relative_fz, ForceEstimate
 from .match import match_pins, PinMatchResult
 
@@ -47,6 +47,7 @@ def estimate_pin_forces(
     detection: Optional[PinDetectionConfig] = None,
     max_match_distance: float = 40.0,
     contact_threshold: float = 0.0,
+    remove_global_drift: bool = True,
 ) -> PinForceResult:
     """Estimate per-pin Z forces from a no-load and a pressed DigiTac frame.
 
@@ -62,14 +63,21 @@ def estimate_pin_forces(
         relative proxy (pixels / Voronoi units), not Newtons.
     method:
         ``displacement``, ``voronoi``, or ``hybrid``.
+    remove_global_drift:
+        Subtract median pin displacement before force weighting.
     """
-    detection = detection or PinDetectionConfig()
+    detection = detection or digitac_binary_config()
     binary_ref = binarize(reference_image, detection)
     binary_cur = binarize(pressed_image, detection)
 
     ref_pins = detect_pins(reference_image, detection)
     cur_pins = detect_pins(pressed_image, detection)
-    matched = match_pins(ref_pins, cur_pins, max_distance=max_match_distance)
+    matched = match_pins(
+        ref_pins,
+        cur_pins,
+        max_distance=max_match_distance,
+        remove_global_drift=remove_global_drift,
+    )
 
     image_shape = binary_ref.shape[:2]
     relative = estimate_relative_fz(

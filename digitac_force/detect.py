@@ -27,6 +27,24 @@ class PinDetectionConfig:
     min_circularity: float = 0.4
     # If True, treat dark pins on light background.
     dark_on_light: bool = False
+    # Drop blobs that touch the image border (common binary DigiTac artifacts).
+    reject_border: bool = True
+    # Keep pins inside a circle of this radius around the image center.
+    # None disables the filter. Useful to ignore housing glare.
+    roi_radius: float | None = None
+
+
+def digitac_binary_config() -> PinDetectionConfig:
+    """Defaults tuned for already-binarized DigiTac pin frames (e.g. init_0.png)."""
+    return PinDetectionConfig(
+        blur_ksize=1,
+        binary_threshold=127,
+        min_area=80.0,
+        max_area=2000.0,
+        min_circularity=0.55,
+        reject_border=True,
+        roi_radius=None,
+    )
 
 
 def _to_gray(image: np.ndarray) -> np.ndarray:
@@ -74,6 +92,17 @@ def binarize(image: np.ndarray, config: Optional[PinDetectionConfig] = None) -> 
     return binary
 
 
+def _touches_border(contour: np.ndarray, width: int, height: int) -> bool:
+    xs = contour[:, 0, 0]
+    ys = contour[:, 0, 1]
+    return bool(
+        xs.min() <= 0
+        or ys.min() <= 0
+        or xs.max() >= width - 1
+        or ys.max() >= height - 1
+    )
+
+
 def detect_pins(
     image: np.ndarray,
     config: Optional[PinDetectionConfig] = None,
@@ -95,6 +124,7 @@ def detect_pins(
     """
     config = config or PinDetectionConfig()
     binary = binarize(image, config)
+    height, width = binary.shape[:2]
 
     contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     centers: list[tuple[float, float]] = []
@@ -102,6 +132,9 @@ def detect_pins(
     for contour in contours:
         area = float(cv2.contourArea(contour))
         if area < config.min_area or area > config.max_area:
+            continue
+
+        if config.reject_border and _touches_border(contour, width, height):
             continue
 
         perimeter = cv2.arcLength(contour, True)
@@ -122,5 +155,14 @@ def detect_pins(
         return np.zeros((0, 2), dtype=np.float64)
 
     pins = np.asarray(centers, dtype=np.float64)
+
+    if config.roi_radius is not None:
+        image_center = np.array([width / 2.0, height / 2.0], dtype=np.float64)
+        radii = np.linalg.norm(pins - image_center, axis=1)
+        pins = pins[radii <= float(config.roi_radius)]
+
+    if len(pins) == 0:
+        return np.zeros((0, 2), dtype=np.float64)
+
     order = np.lexsort((pins[:, 0], pins[:, 1]))
     return pins[order]

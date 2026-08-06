@@ -29,6 +29,29 @@ recover true independent Newtons per pin without assumptions. This package uses
 the standard practical assumption: distribute `Fz_total` proportional to local
 marker deformation (displacement and/or Voronoi compression).
 
+## Your DigiTac frames
+
+This repo includes:
+
+- `data/init_0.png` — unloaded reference
+- `data/frame_4998_0.png` — pressed frame
+
+Run:
+
+```bash
+python3 -m digitac_force \
+  --reference data/init_0.png \
+  --pressed data/frame_4998_0.png \
+  --digitac-binary \
+  --method hybrid \
+  --out-fig artifacts/real_fz_hybrid.png \
+  --out-csv artifacts/pin_fz.csv \
+  --out-json artifacts/real_fz.json
+```
+
+On these frames the pipeline matches ~115 pins and writes a relative per-pin `Fz`
+map (not Newtons until you pass `--total-fz`).
+
 ## Quick start
 
 ```bash

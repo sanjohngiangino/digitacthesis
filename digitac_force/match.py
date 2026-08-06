@@ -24,12 +24,18 @@ def match_pins(
     reference: np.ndarray,
     current: np.ndarray,
     max_distance: float = 40.0,
+    *,
+    remove_global_drift: bool = True,
 ) -> PinMatchResult:
     """Greedy nearest-neighbour matching with a maximum pixel distance.
 
     DigiTac / TacTip pins move continuously under contact, so nearest-neighbour
     matching from the unloaded reference positions is usually sufficient when
     ``max_distance`` is set a bit larger than the expected peak displacement.
+
+    When ``remove_global_drift`` is True, the median displacement is subtracted
+    so a whole-image shift (mount flex / small pose error) does not look like
+    contact force on every pin.
     """
     reference = np.asarray(reference, dtype=np.float64).reshape(-1, 2)
     current = np.asarray(current, dtype=np.float64).reshape(-1, 2)
@@ -70,6 +76,8 @@ def match_pins(
         ref_arr = np.vstack(matched_ref)
         cur_arr = np.vstack(matched_cur)
         disp = cur_arr - ref_arr
+        if remove_global_drift and len(disp) > 0:
+            disp = disp - np.median(disp, axis=0)
         mags = np.linalg.norm(disp, axis=1)
     else:
         ref_arr = np.zeros((0, 2))
